@@ -302,7 +302,10 @@ Todos and links land in =inbox.org= to be refiled later; journal entries go in t
 #+begin_src emacs-lisp :tangle config.el
 (defun haadi/org-daily-file ()
   "Path to today's encrypted daily note (~/org/notes/YYYY/MM-DD.org.gpg), creating it if needed."
-  (let ((file (expand-file-name (format-time-string "notes/%Y/%m-%d.org.gpg") org-directory)))
+  ;; Bind a directory that exists: gpg runs as a subprocess and inherits
+  ;; default-directory, which can point at a deleted folder (stale buffers).
+  (let* ((default-directory (expand-file-name org-directory))
+         (file (expand-file-name (format-time-string "notes/%Y/%m-%d.org.gpg") org-directory)))
     (unless (file-exists-p file)
       (make-directory (file-name-directory file) t)
       (with-temp-file file
@@ -476,6 +479,8 @@ Better markup commands
 #+begin_src emacs-lisp :tangle config.el
 (map! :leader :desc "List Buffers" :n "b l" #'list-buffers)
 (map! :leader :desc "Buffer Word Count" :n "b w" #'count-words)
+(map! :leader :desc "AI Check (Pangram)" "b a" #'haadi/pangram-check)
+(map! :leader :desc "Clear AI Highlights" "b A" #'haadi/pangram-clear)
 (map! :leader :desc "Grammarly Check" "b g" #'haadi/grammarly-check)
 (map! :leader :desc "Clear Grammarly" "b G" #'haadi/grammarly-clear)
 (map! :leader :desc "Grammarly Rewrite" "b e" #'haadi/grammarly-rewrite)
@@ -675,6 +680,209 @@ Tab width of 2 for C++
 #+begin_src emacs-lisp :tangle config.el
 (set-eglot-client! 'typst-ts-mode '("tinymist"))
 (add-hook! 'typst-ts-mode-hook #'eglot-ensure)
+#+end_src
+
+Show heading icons and sizes, and indent text under its heading, like Org and
+Markdown. Display-only: the file is unchanged. Toggle icons with =SPC m t m=.
+=TAB= on a heading folds it; =S-TAB= folds the whole buffer.
+#+begin_src emacs-lisp :tangle config.el
+;; Must be set before typst-ts-mode loads, or headings share one face.
+(setq typst-ts-markup-header-same-height nil)
+
+;; = matches Markdown's ## and Org's *, == matches ### and **, and so on.
+(custom-set-faces!
+  '((typst-ts-markup-header-face-1 typst-ts-markup-header-indicator-face-1)
+    :inherit outline-1 :height 1.15)
+  '((typst-ts-markup-header-face-2 typst-ts-markup-header-indicator-face-2)
+    :inherit outline-2 :height 1.125)
+  '((typst-ts-markup-header-face-3 typst-ts-markup-header-indicator-face-3)
+    :inherit outline-3 :height 1.1)
+  '((typst-ts-markup-header-face-4 typst-ts-markup-header-indicator-face-4)
+    :inherit outline-4 :height 1.075)
+  '((typst-ts-markup-header-face-5 typst-ts-markup-header-indicator-face-5
+     typst-ts-markup-header-face-6 typst-ts-markup-header-indicator-face-6)
+    :inherit outline-5 :height 1.05))
+
+(defvar-local haadi/typst-heading-icons-p t
+  "Whether to show heading icons in place of = markers.")
+
+(defun haadi/typst-update-heading-icon (level)
+  "Refresh the icon on the current line, a heading of LEVEL or nil."
+  (let ((pos (line-beginning-position))
+        (eol (line-end-position)))
+    (while (setq pos (text-property-any pos eol 'haadi/typst-icon t))
+      (let ((next (next-single-property-change pos 'haadi/typst-icon nil eol)))
+        (remove-text-properties pos next '(display nil haadi/typst-icon nil))
+        (setq pos next)))
+    (when (and level haadi/typst-heading-icons-p)
+      (save-excursion
+        (beginning-of-line)
+        (when (looking-at "[ \t]*\\(=+[ \t]+\\)")
+          (add-text-properties
+           (match-beginning 1) (match-end 1)
+           `(display ,(concat (nth (min (1- level)
+                                        (1- (length haadi/heading-icons)))
+                                   haadi/heading-icons)
+                              " ")
+             haadi/typst-icon t
+             rear-nonsticky (display haadi/typst-icon))))))))
+
+(defun haadi/typst-fontify-heading (level)
+  "Apply LEVEL's heading face to all of the current line.
+The mode skips quotes and markup inside headings, leaving them body-sized."
+  (let ((pos (line-beginning-position))
+        (eol (line-end-position))
+        (face (intern (format "typst-ts-markup-header-face-%d" (min level 6))))
+        (marker (intern (format "typst-ts-markup-header-indicator-face-%d"
+                                (min level 6)))))
+    (while (< pos eol)
+      (let ((next (next-single-property-change pos 'face nil eol))
+            (current (ensure-list (get-text-property pos 'face))))
+        ;; Relative heights multiply, so never apply the face twice.
+        (unless (or (memq face current) (memq marker current))
+          (add-face-text-property pos next face t))
+        (setq pos next)))))
+
+(defun haadi/typst-toggle-heading-icons ()
+  "Toggle between heading icons and the raw = markers."
+  (interactive)
+  (setq haadi/typst-heading-icons-p (not haadi/typst-heading-icons-p))
+  (jit-lock-refontify))
+
+(map! :after typst-ts-mode
+      :map typst-ts-mode-map
+      :localleader
+      (:prefix ("t" . "toggle")
+       :desc "Heading icons" "m" #'haadi/typst-toggle-heading-icons))
+
+(defvar haadi/typst-indent-per-level 2
+  "Width of each virtual Typst outline level.")
+
+(defun haadi/typst-heading-level-on-line ()
+  "Return the Typst heading level of the current line, or nil.
+Ignores lines starting with = in math, raw blocks and comments."
+  (save-excursion
+    (beginning-of-line)
+    (when (looking-at "[ \t]*\\(=+\\)[ \t]")
+      (let ((beg (match-beginning 1))
+            (level (- (match-end 1) (match-beginning 1))))
+        (when (equal (treesit-node-type
+                      (treesit-node-parent (treesit-node-at beg 'typst)))
+                     "heading")
+          level)))))
+
+(defun haadi/typst-containing-heading-level ()
+  "Return the level of the heading containing the current line, or 0."
+  (save-excursion
+    (beginning-of-line)
+    (let ((level (haadi/typst-heading-level-on-line)))
+      (while (and (not level)
+                  (re-search-backward "^[ \t]*=+[ \t]" nil t))
+        (setq level (haadi/typst-heading-level-on-line)))
+      (or level 0))))
+
+(defun haadi/typst-indent-region (beg end)
+  "Visually indent Typst from BEG to END like `org-indent-mode'."
+  (save-match-data
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char end)
+        (unless (bolp) (forward-line 1))
+        (setq end (point))
+        (goto-char beg)
+        (forward-line 0)
+        (let ((level (haadi/typst-containing-heading-level)))
+          (with-silent-modifications
+            (while (< (point) end)
+              (let* ((heading (haadi/typst-heading-level-on-line))
+                     (_ (when heading (setq level heading)))
+                     ;; One column less per level than the body, as in Org.
+                     (columns (if heading
+                                  (* (1- level)
+                                     (1- haadi/typst-indent-per-level))
+                                (* level haadi/typst-indent-per-level)))
+                     (indent (propertize (make-string columns ?\s)
+                                         'haadi/typst-indent t))
+                     (wrap (get-text-property (point) 'wrap-prefix))
+                     ;; Keep adaptive-wrap's prefix, minus any indentation
+                     ;; we added on an earlier pass.
+                     (wrap (if (stringp wrap)
+                               (substring wrap
+                                          (or (text-property-any
+                                               0 (length wrap)
+                                               'haadi/typst-indent nil wrap)
+                                              (length wrap)))
+                             ""))
+                     (next-line (line-beginning-position 2)))
+                (haadi/typst-update-heading-icon heading)
+                (when heading (haadi/typst-fontify-heading heading))
+                (add-text-properties
+                 (point) next-line
+                 `(line-prefix ,indent wrap-prefix ,(concat indent wrap)))
+                (goto-char next-line)))))))))
+
+(defun haadi/typst-indent-extend-region (start end _old-len)
+  "Extend refontification from START through the next heading after END."
+  (save-excursion
+    (goto-char (max end (or (bound-and-true-p jit-lock-end) end)))
+    (forward-line 1)
+    (while (and (not (eobp))
+                (not (haadi/typst-heading-level-on-line)))
+      (forward-line 1))
+    (setq jit-lock-start (min start (or (bound-and-true-p jit-lock-start) start))
+          jit-lock-end (point))))
+
+(defun haadi/typst-enable-org-indentation ()
+  "Enable Org-style virtual indentation in the current Typst buffer."
+  (add-hook 'jit-lock-after-change-extend-region-functions
+            #'haadi/typst-indent-extend-region t t)
+  ;; Run after adaptive-wrap so its continuation prefix is preserved.
+  (add-hook 'jit-lock-functions #'haadi/typst-indent-region 100 t)
+  (jit-lock-register #'haadi/typst-indent-region))
+
+(add-hook 'typst-ts-mode-hook #'haadi/typst-enable-org-indentation)
+
+(defun haadi/typst-outline-search (&optional bound move backward looking-at)
+  "Find Typst headings for outline folding; see `outline-search-function'.
+Unlike the mode's regexp, skips = lines in math, raw blocks and comments."
+  (if looking-at
+      (and (haadi/typst-heading-level-on-line)
+           (looking-at "[ \t]*=+[ \t]"))
+    (let ((start (point))
+          found)
+      (while (and (not found)
+                  (if backward
+                      (re-search-backward "^[ \t]*=+[ \t]" bound t)
+                    (re-search-forward "^[ \t]*=+[ \t]" bound t)))
+        (setq found (save-match-data (haadi/typst-heading-level-on-line))))
+      (cond (found t)
+            (move (goto-char (or bound (if backward (point-min) (point-max))))
+                  nil)
+            (t (goto-char start) nil)))))
+
+(defun haadi/typst-enable-folding ()
+  "Make outline folding use real Typst headings."
+  (setq-local outline-search-function #'haadi/typst-outline-search
+              outline-level (lambda ()
+                              (or (haadi/typst-heading-level-on-line) 1))))
+
+(add-hook 'typst-ts-mode-hook #'haadi/typst-enable-folding)
+
+(defun haadi/typst-cycle ()
+  "Fold the heading at point, or run the usual Typst TAB action."
+  (interactive)
+  (if (haadi/typst-heading-level-on-line)
+      (outline-cycle)
+    (call-interactively #'typst-ts-editing-cycle)))
+
+(map! :after typst-ts-mode
+      :map typst-ts-mode-map
+      :n "TAB" #'haadi/typst-cycle
+      :n "<tab>" #'haadi/typst-cycle
+      :n "<backtab>" #'outline-cycle-buffer
+      :n "<S-tab>" #'outline-cycle-buffer
+      :n "<S-iso-lefttab>" #'outline-cycle-buffer)
 #+end_src
 
 For auto expanding snippets
@@ -1146,6 +1354,193 @@ Extended markdown files that I use for my blog
 (load "~/.config/doom/argumentative.el")
 #+end_src
 
+** Pangram (AI detection)
+=SPC b a= sends the selected region (or the paragraph at point) to [[https://docs.pangram.com][Pangram]]
+and highlights each passage by its verdict: red is AI-generated, yellow is AI-assisted, green is human.
+Editing a highlighted passage clears its highlight, since the verdict no longer applies.
+=SPC b A= clears them all. The key is =PANGRAM_API_KEY= in =~/org/.env=.
+Lives in its own file because the async callbacks need lexical binding.
+#+begin_src emacs-lisp :tangle config.el
+(load! "pangram")
+#+end_src
+
+#+begin_src emacs-lisp :tangle pangram.el
+;;; pangram.el -*- lexical-binding: t; -*-
+(defvar haadi/pangram-env-file "~/org/.env"
+  "Dotenv file that defines PANGRAM_API_KEY.")
+(defvar haadi/pangram-url "https://text.external-api.pangram.com/task")
+(defvar haadi/pangram-model "default"
+  "Pangram model selector, e.g. \"default\" or \"pangram-4\".")
+(defvar haadi/pangram-max-polls 60
+  "How many times to poll for a result, one second apart, before giving up.")
+
+(defface haadi/pangram-ai '((t :background "#5a2d34" :extend nil))
+  "Text Pangram thinks is AI-generated.")
+(defface haadi/pangram-assisted '((t :background "#544a2b" :extend nil))
+  "Text Pangram thinks is AI-assisted.")
+(defface haadi/pangram-human '((t :background "#2f4a35" :extend nil))
+  "Text Pangram thinks is human-written.")
+
+(defun haadi/pangram--key ()
+  "Read PANGRAM_API_KEY from `haadi/pangram-env-file'."
+  (with-temp-buffer
+    (insert-file-contents haadi/pangram-env-file)
+    (if (re-search-forward
+         "^[ \t]*\\(?:export[ \t]+\\)?PANGRAM_API_KEY[ \t]*=[ \t]*[\"']?\\([^\"' \t\r\n#]+\\)" nil t)
+        (match-string 1)
+      (user-error "No PANGRAM_API_KEY in %s" haadi/pangram-env-file))))
+
+(defun haadi/pangram--request (url body callback)
+  "Request URL and call CALLBACK with the HTTP status and parsed JSON.
+POST the JSON string BODY if non-nil, otherwise GET. Status 0 means no response."
+  ;; The curl config goes over stdin so the key and text never show up in `ps'.
+  (let* ((default-directory (expand-file-name "~/"))
+         (quoted (lambda (s) (concat "\"" (replace-regexp-in-string "[\\\"]" "\\\\\\&" s) "\"")))
+         (config (concat "url = " (funcall quoted url) "\n"
+                         "header = " (funcall quoted (concat "x-api-key: " (haadi/pangram--key))) "\n"
+                         (when body
+                           (concat "header = \"Content-Type: application/json\"\n"
+                                   "data-raw = " (funcall quoted (decode-coding-string body 'utf-8)) "\n"))))
+         (proc (make-process
+                :name "pangram"
+                :buffer (generate-new-buffer " *pangram*")
+                :command '("curl" "-q" "--silent" "--max-time" "30" "--write-out" "\n%{http_code}" "--config" "-")
+                :coding 'utf-8-unix
+                :connection-type 'pipe
+                :noquery t
+                :sentinel
+                (lambda (proc _event)
+                  (unless (process-live-p proc)
+                    (let (code json)
+                      (with-current-buffer (process-buffer proc)
+                        (goto-char (point-max))
+                        (forward-line 0)
+                        (setq code (string-to-number (buffer-substring (point) (point-max)))
+                              json (ignore-errors
+                                     (json-parse-string (buffer-substring (point-min) (point))
+                                                        :object-type 'alist :array-type 'list
+                                                        :null-object nil :false-object nil))))
+                      (kill-buffer (process-buffer proc))
+                      (funcall callback code json)))))))
+    (process-send-string proc config)
+    (process-send-eof proc)))
+
+(defun haadi/pangram--fail (code json)
+  "Report a failed request from its HTTP CODE and JSON."
+  (message "Pangram: %s"
+           (pcase code
+             (0 "could not reach the server")
+             (401 "API key rejected (401)")
+             (402 "out of credits (402)")
+             (429 "rate limited, try again shortly (429)")
+             (_ (format "request failed (%s) %s" code (or (alist-get 'headline json) ""))))))
+
+(defun haadi/pangram--poll (task-id beg end tries)
+  "Poll TASK-ID, then highlight between markers BEG and END. Give up after TRIES."
+  (haadi/pangram--request
+   (concat haadi/pangram-url "/" task-id) nil
+   (lambda (code json)
+     (let ((stage (alist-get 'stage json)))
+       (cond
+        ((not (buffer-live-p (marker-buffer beg))))
+        ((equal stage "STAGE_SUCCESS") (haadi/pangram--show json beg end))
+        ((equal stage "STAGE_FAILED") (haadi/pangram--fail code json))
+        ;; Still running, or a hiccup worth retrying.
+        ((or (memq code '(0 200 202 429)) (>= code 500))
+         (if (> tries 1)
+             (run-at-time 1 nil #'haadi/pangram--poll task-id beg end (1- tries))
+           (message "Pangram: timed out waiting for a result")))
+        (t (haadi/pangram--fail code json)))))))
+
+(defun haadi/pangram--locate (text limit)
+  "Find TEXT after point and before LIMIT, returning (BEG . END) and moving past it.
+Matches word by word, because Pangram normalizes the text it returns."
+  (let ((case-fold-search t) beg end)
+    (dolist (word (split-string text "[^[:alnum:]]+" t))
+      (when (search-forward word (min limit (+ (point) (length word) 200)) t)
+        (setq beg (or beg (match-beginning 0))
+              end (match-end 0))))
+    (when beg
+      ;; Take in closing punctuation.
+      (skip-chars-forward "^ \t\n[:alnum:]" limit)
+      (cons beg (max end (point))))))
+
+(defun haadi/pangram--edited (overlay after &rest _)
+  "Delete OVERLAY once its text has changed (AFTER is non-nil)."
+  (when after (delete-overlay overlay)))
+
+(defun haadi/pangram--show (json beg end)
+  "Highlight the windows in JSON between markers BEG and END, and report the verdict."
+  (with-current-buffer (marker-buffer beg)
+    (haadi/pangram-clear beg end)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char beg)
+        (dolist (window (alist-get 'windows json))
+          (let-alist window
+            (when-let* ((range (haadi/pangram--locate .text (marker-position end)))
+                        (ov (make-overlay (car range) (cdr range))))
+              (overlay-put ov 'haadi/pangram t)
+              (overlay-put ov 'evaporate t)
+              (overlay-put ov 'modification-hooks '(haadi/pangram--edited))
+              (overlay-put ov 'face
+                           (cond ((string-match-p "assisted" (downcase .label)) 'haadi/pangram-assisted)
+                                 ((string-match-p "human" (downcase .label)) 'haadi/pangram-human)
+                                 (t 'haadi/pangram-ai)))
+              (overlay-put ov 'help-echo
+                           (format "%s (AI score %.2f, %s confidence)"
+                                   .label (or .ai_assistance_score 0) (or .confidence "unknown"))))))))
+    (let-alist json
+      (message "Pangram: %s | %.0f%% AI, %.0f%% assisted, %.0f%% human"
+               (or .headline .prediction_short "Done")
+               (* 100 (or .fraction_ai 0))
+               (* 100 (or .fraction_ai_assisted 0))
+               (* 100 (or .fraction_human 0))))))
+
+(defun haadi/pangram-check (beg end)
+  "Send the region from BEG to END, or the paragraph at point, to Pangram."
+  (interactive
+   (if (use-region-p)
+       (list (region-beginning) (region-end))
+     (let ((bounds (bounds-of-thing-at-point 'paragraph)))
+       (unless bounds (user-error "No region or paragraph here"))
+       (list (car bounds) (cdr bounds)))))
+  (let ((text (string-trim (buffer-substring-no-properties beg end)))
+        (beg (copy-marker beg))
+        (end (copy-marker end t)))
+    (when (string-empty-p text) (user-error "Nothing to check"))
+    (deactivate-mark)
+    (message "Pangram: checking %d words..." (count-words beg end))
+    (haadi/pangram--request
+     haadi/pangram-url
+     (json-serialize `((text . ,text) (model . ,haadi/pangram-model)))
+     (lambda (code json)
+       (if-let* ((id (alist-get 'task_id json)))
+           (haadi/pangram--poll id beg end haadi/pangram-max-polls)
+         (haadi/pangram--fail code json))))))
+
+(defun haadi/pangram-clear (&optional beg end)
+  "Remove Pangram highlights between BEG and END, or in the whole buffer."
+  (interactive)
+  (save-restriction
+    (widen)
+    (remove-overlays (or beg (point-min)) (or end (point-max)) 'haadi/pangram t)))
+#+end_src
+
+** Grammarly
+Uses Grammarly's MCP server (beta) with my account. Sign in with =M-x haadi/grammarly-login=.
+- =SPC b g= checks the region or buffer. Red underlines are mistakes, blue are clarity.
+- With the cursor on an underline, a card shows the fix. =C-c C-c= or =RET= accepts it, =C-c C-k= dismisses it.
+- =]g= and =[g= move between suggestions.
+- =zg= on a suggestion keeps that word from now on. The words are in =grammarly-words.txt=; =M-x haadi/grammarly-edit-words= opens it.
+- =SPC b e= marks corrections right in the region or paragraph; the same keys apply or discard them all. With =SPC u= first, it asks for a voice.
+- =SPC b G= clears the underlines.
+- =M-x haadi/grammarly-on-save-mode= checks changed paragraphs on save, in this buffer only.
+#+begin_src emacs-lisp :tangle config.el
+(load! "grammarly")
+#+end_src
+
 ** TRAMP
 Stop timer-driven features (vc, diff-hl, corfu auto-complete) from calling into
 TRAMP while it's already busy, which causes "Forbidden reentrant call of Tramp".
@@ -1165,17 +1560,4 @@ TRAMP while it's already busy, which causes "Forbidden reentrant call of Tramp".
     (when (file-remote-p default-directory)
       (setq-local corfu-auto nil)
       (when (bound-and-true-p diff-hl-mode) (diff-hl-mode -1)))))
-#+end_src
-
-** Grammarly
-Uses Grammarly's MCP server (beta) with my account. Sign in with =M-x haadi/grammarly-login=.
-- =SPC b g= checks the region or buffer. Red underlines are mistakes, blue are clarity.
-- With the cursor on an underline, a card shows the fix. =C-c C-c= or =RET= accepts it, =C-c C-k= dismisses it.
-- =]g= and =[g= move between suggestions.
-- =zg= on a suggestion keeps that word from now on. The words are in =grammarly-words.txt=; =M-x haadi/grammarly-edit-words= opens it.
-- =SPC b e= marks corrections right in the region or paragraph; the same keys apply or discard them all. With =SPC u= first, it asks for a voice.
-- =SPC b G= clears the underlines.
-- =M-x haadi/grammarly-on-save-mode= checks changed paragraphs on save, in this buffer only.
-#+begin_src emacs-lisp :tangle config.el
-(load! "grammarly")
 #+end_src
