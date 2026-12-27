@@ -34,6 +34,7 @@ Main changes:
 (package! eglot-booster :recipe (:host github :repo "jdtsmith/eglot-booster"))
 
 (package! eldoc-box)
+(package! posframe) ; Grammarly cards
 (package! harpoon)
 (package! flycheck-projectile)
 (package! flyover)
@@ -475,6 +476,9 @@ Better markup commands
 #+begin_src emacs-lisp :tangle config.el
 (map! :leader :desc "List Buffers" :n "b l" #'list-buffers)
 (map! :leader :desc "Buffer Word Count" :n "b w" #'count-words)
+(map! :leader :desc "Grammarly Check" "b g" #'haadi/grammarly-check)
+(map! :leader :desc "Clear Grammarly" "b G" #'haadi/grammarly-clear)
+(map! :leader :desc "Grammarly Rewrite" "b e" #'haadi/grammarly-rewrite)
 #+end_src
 ** Programming
 #+begin_src emacs-lisp :tangle config.el
@@ -1161,4 +1165,17 @@ TRAMP while it's already busy, which causes "Forbidden reentrant call of Tramp".
     (when (file-remote-p default-directory)
       (setq-local corfu-auto nil)
       (when (bound-and-true-p diff-hl-mode) (diff-hl-mode -1)))))
+#+end_src
+
+** Grammarly
+Uses Grammarly's MCP server (beta) with my account. Sign in with =M-x haadi/grammarly-login=.
+- =SPC b g= checks the region or buffer. Red underlines are mistakes, blue are clarity.
+- With the cursor on an underline, a card shows the fix. =C-c C-c= or =RET= accepts it, =C-c C-k= dismisses it.
+- =]g= and =[g= move between suggestions.
+- =zg= on a suggestion keeps that word from now on. The words are in =grammarly-words.txt=; =M-x haadi/grammarly-edit-words= opens it.
+- =SPC b e= marks corrections right in the region or paragraph; the same keys apply or discard them all. With =SPC u= first, it asks for a voice.
+- =SPC b G= clears the underlines.
+- =M-x haadi/grammarly-on-save-mode= checks changed paragraphs on save, in this buffer only.
+#+begin_src emacs-lisp :tangle config.el
+(load! "grammarly")
 #+end_src
