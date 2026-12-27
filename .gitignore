@@ -12,6 +12,7 @@ gtk-3.0/
 mgba/
 doom/config.el
 doom/packages.el
+doom/grammarly-words.txt
 /ArmCord/
 /GNOME-xdg-terminals.list
 /dconf/
