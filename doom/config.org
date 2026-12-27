@@ -1,31 +1,29 @@
 #+title: Config
 #+author: Haadi Khan
-#+property: tangle yes
-
-My config's gotten pretty ugly over the years so I'm taking the opportunity to clean it up.
+#+property: header-args:emacs-lisp :tangle config.el
 
 Where things live:
 - =config.org= has settings, hooks and keybinds. It generates =config.el= and =packages.el=, so don't edit those.
 - =lisp/= has all the functions, in one folder per top-level heading below.
 - =snippets/= and =assets/= have snippets and images.
 
+Sections go in the same order where they can: load functions, then settings, faces, hooks and keybinds.
+
 * Packages
 #+begin_src emacs-lisp :tangle packages.el
-;; Org and prose
-(package! org-modern)
-(package! toc-org)
-(package! posframe) ; Grammarly cards
-
-;; Markdown tables: pixel alignment while editing, wrapped display while reading.
-(package! valign)
-(package! markdown-table-wrap)
+;; Files and navigation
+(package! harpoon)
 
 ;; Terminal
 (package! ghostel)
 (package! evil-ghostel)
 
-;; Navigation
-(package! harpoon)
+;; Org
+(package! org-modern)
+(package! toc-org)
+
+;; Writing
+(package! posframe) ; Grammarly cards
 
 ;; Programming
 (package! eglot)
@@ -38,31 +36,37 @@ Where things live:
 ;; Typst my beloved
 (package! typst-ts-mode)
 (package! ox-typst)
+
+;; Markdown tables
+(package! valign)              ; pixel alignment while editing
+(package! markdown-table-wrap) ; wrapped display while reading
 #+end_src
 
 * Interface
 ** Fonts and Frame
-#+begin_src emacs-lisp :tangle config.el
-(add-to-list 'default-frame-alist '(undecorated-round . t)) ;; no titlebar
+#+begin_src emacs-lisp
+(setq doom-font                (font-spec :family "RecMonoLinear Nerd Font" :size 16 :weight 'regular)
+      doom-variable-pitch-font (font-spec :family "RecMonoLinear Nerd Font Propo" :size 16 :weight 'regular)
+      doom-symbol-font         (font-spec :family "RecMonoLinear Nerd Font")
+      fancy-splash-image       "~/.config/doom/assets/emacs-dash.png")
 
-(setq doom-font (font-spec :family "RecMonoLinear Nerd Font" :size 16 :weight 'regular)
-      doom-variable-pitch-font (font-spec :family "RecMonoLinear Nerd Font Propo" :size 16 :weight 'regular))
-(setq doom-symbol-font (font-spec :family "RecMonoLinear Nerd Font" ))
-(setq fancy-splash-image "~/.config/doom/assets/emacs-dash.png")
+;; No titlebar
+(add-to-list 'default-frame-alist '(undecorated-round . t))
 #+end_src
 
 ** Defaults
-#+begin_src emacs-lisp :tangle config.el
-(setq display-line-numbers-type 'visual)
-(setq-default line-spacing 0.12)
-(setq-default tab-width 4) ;; 4 width tabs
-(setq scroll-margin 8)
-(setq mode-require-final-newline nil) ;; Removes snippets adding a new line
+#+begin_src emacs-lisp
+(setq display-line-numbers-type 'visual
+      scroll-margin 8
+      mode-require-final-newline nil) ; stops snippets from adding a new line
+
+(setq-default line-spacing 0.12
+              tab-width 4)
 #+end_src
 
 ** Theme
-The =atom-one-dark= theme for Emacs doesn't have configuration for vterm/corfu, so I'm just patching =doom-one=
-#+begin_src emacs-lisp :tangle config.el
+The =atom-one-dark= theme for Emacs doesn't have configuration for vterm/corfu, so I'm just patching =doom-one=.
+#+begin_src emacs-lisp
 (setq doom-theme 'doom-one)
 
 (after! doom-themes
@@ -87,24 +91,25 @@ The =atom-one-dark= theme for Emacs doesn't have configuration for vterm/corfu, 
           (highlight   . "#3e4451"))))
 
 (custom-set-faces!
- '(font-lock-comment-face       :foreground "#5c6370")
- '(font-lock-keyword-face       :foreground "#c678dd")
- '(font-lock-type-face          :foreground "#e5c07b")
- '(font-lock-constant-face      :foreground "#d19a66")
- '(font-lock-function-name-face :foreground "#61afef")
- '(font-lock-variable-name-face :foreground "#e06c75")
- '(font-lock-builtin-face       :foreground "#56b6c2")
- '(font-lock-string-face        :foreground "#98c379"))
+  '(font-lock-comment-face       :foreground "#5c6370")
+  '(font-lock-keyword-face       :foreground "#c678dd")
+  '(font-lock-type-face          :foreground "#e5c07b")
+  '(font-lock-constant-face      :foreground "#d19a66")
+  '(font-lock-function-name-face :foreground "#61afef")
+  '(font-lock-variable-name-face :foreground "#e06c75")
+  '(font-lock-builtin-face       :foreground "#56b6c2")
+  '(font-lock-string-face        :foreground "#98c379"))
 #+end_src
 
 ** Heading Icons
-#+begin_src emacs-lisp :tangle config.el
+Shared by Org, Markdown and Typst, so they load before all three.
+#+begin_src emacs-lisp
 (load! "lisp/interface/heading-icons")
 #+end_src
 
 ** Compilation
-Keep the compilation window from resizing
-#+begin_src emacs-lisp :tangle config.el
+Keep the compilation window from resizing.
+#+begin_src emacs-lisp
 (load! "lisp/interface/compilation")
 
 (add-hook 'compilation-mode-hook #'haadi/dedicate-window)
@@ -112,108 +117,117 @@ Keep the compilation window from resizing
 
 * Editing
 ** Evil
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (map! :map general-override-mode-map
-      :n "Q" #'evil-fill-and-move
-      :desc "Goto mark" :n "M" #'evil-goto-mark)
+      :desc "Fill and move" :n "Q" #'evil-fill-and-move
+      :desc "Go to mark"    :n "M" #'evil-goto-mark)
 #+end_src
 
 ** Arguments
-Motions and text objects for function arguments
-#+begin_src emacs-lisp :tangle config.el
+Motions and text objects for function arguments.
+#+begin_src emacs-lisp
 (load! "lisp/editing/argumentative")
 #+end_src
 
 ** Completion
-#+begin_src emacs-lisp :tangle config.el
+No completion popups while writing prose.
+#+begin_src emacs-lisp
+;; Corfu has to load first, or Doom's defaults replace these settings.
 (global-corfu-mode)
 (corfu-history-mode)
-(setq corfu-sort-function nil
-      corfu-auto-prefix 1
-      corfu-auto-delay 0.01)
 
-;; No completion popups while writing prose
+(setq corfu-auto-prefix 1
+      corfu-auto-delay 0.01
+      corfu-sort-function nil)
+
 (after! corfu
   (push '(not org-mode markdown-mode) global-corfu-modes))
 #+end_src
 
 ** Snippets
-Expand snippets marked =auto= as I type
-#+begin_src emacs-lisp :tangle config.el
+Expand snippets marked =auto= as I type.
+#+begin_src emacs-lisp
 (load! "lisp/editing/snippets")
 
 (add-hook 'post-command-hook #'haadi/yas-try-expanding-auto-snippets)
 #+end_src
 
 ** Buffers
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (map! :leader
       (:prefix "b"
-       :desc "List Buffers" "l" #'list-buffers
-       :desc "Buffer Word Count" "w" #'count-words))
+       :desc "List buffers" "l" #'list-buffers
+       :desc "Word count"   "w" #'count-words))
 #+end_src
 
 * Files and Navigation
 ** Dired
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (dirvish-override-dired-mode)
 
-(map! :leader :desc "Open Dired" "o -" #'dirvish)
+(map! :leader
+      (:prefix "o"
+       :desc "Dired" "-" #'dirvish))
+
 (map! :map dired-mode-map
       :desc "Parent directory" :n "h" #'dired-up-directory
-      :desc "Into directory" :n "l" #'dired-find-file)
+      :desc "Open"             :n "l" #'dired-find-file)
 #+end_src
 
 ** Treemacs
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (setq treemacs-position 'right)
 
-(map! :leader :desc "Treemacs current project" "o p" #'treemacs-add-and-display-current-project-exclusively)
+(map! :leader
+      (:prefix "o"
+       :desc "Project sidebar" "p" #'treemacs-add-and-display-current-project-exclusively))
 #+end_src
 
 ** Harpoon
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (map! :leader
       (:prefix ("j" . "harpoon")
-       "c" #'harpoon-clear
-       "m" #'harpoon-toggle-quick-menu
-       "A" #'harpoon-add-file
-       "t" #'harpoon-toggle-file
+       :desc "Add file"    "A" #'harpoon-add-file
+       :desc "Toggle file" "t" #'harpoon-toggle-file
+       :desc "Menu"        "m" #'harpoon-toggle-quick-menu
+       :desc "Clear"       "c" #'harpoon-clear
 
-       "a" #'harpoon-go-to-1
-       "s" #'harpoon-go-to-2
-       "d" #'harpoon-go-to-3
-       "f" #'harpoon-go-to-4
-       "q" #'harpoon-go-to-5
-       "w" #'harpoon-go-to-6
-       "e" #'harpoon-go-to-7
-       "r" #'harpoon-go-to-8
+       :desc "Go to 1" "a" #'harpoon-go-to-1
+       :desc "Go to 2" "s" #'harpoon-go-to-2
+       :desc "Go to 3" "d" #'harpoon-go-to-3
+       :desc "Go to 4" "f" #'harpoon-go-to-4
+       :desc "Go to 5" "q" #'harpoon-go-to-5
+       :desc "Go to 6" "w" #'harpoon-go-to-6
+       :desc "Go to 7" "e" #'harpoon-go-to-7
+       :desc "Go to 8" "r" #'harpoon-go-to-8
 
        (:prefix ("D" . "delete")
-        "a" #'harpoon-delete-1
-        "s" #'harpoon-delete-2
-        "d" #'harpoon-delete-3
-        "f" #'harpoon-delete-4
-        "q" #'harpoon-delete-5
-        "w" #'harpoon-delete-6
-        "e" #'harpoon-delete-7
-        "r" #'harpoon-delete-8
-        "." #'harpoon-delete-item)))
+        :desc "Delete item" "." #'harpoon-delete-item
+        :desc "Delete 1" "a" #'harpoon-delete-1
+        :desc "Delete 2" "s" #'harpoon-delete-2
+        :desc "Delete 3" "d" #'harpoon-delete-3
+        :desc "Delete 4" "f" #'harpoon-delete-4
+        :desc "Delete 5" "q" #'harpoon-delete-5
+        :desc "Delete 6" "w" #'harpoon-delete-6
+        :desc "Delete 7" "e" #'harpoon-delete-7
+        :desc "Delete 8" "r" #'harpoon-delete-8)))
 #+end_src
 
 ** Common Files
-I have a lot of config files I'd like to edit, so I made some maps
-#+begin_src emacs-lisp :tangle config.el
+I have a lot of config files I'd like to edit, so I made some maps.
+#+begin_src emacs-lisp
 (map! :leader
-      :desc "Open Emacs Config" "f x e" (cmd! (find-file "~/.config/doom/config.org"))
-      :desc "Open Hyprland Config" "f x h" (cmd! (find-file "~/.config/hypr/hyprland.lua"))
-      :desc "Open Waybar Config" "f x w" (cmd! (find-file "~/.config/waybar/config"))
-      :desc "Open zsh Config" "f x z" (cmd! (find-file "~/.zshrc")))
+      (:prefix "f"
+       (:prefix ("x" . "configs")
+        :desc "Emacs"    "e" (cmd! (find-file "~/.config/doom/config.org"))
+        :desc "Hyprland" "h" (cmd! (find-file "~/.config/hypr/hyprland.lua"))
+        :desc "Waybar"   "w" (cmd! (find-file "~/.config/waybar/config"))
+        :desc "zsh"      "z" (cmd! (find-file "~/.zshrc")))))
 #+end_src
 
 ** Deft
-Better searching through my org files. Will add a function so I can search through a list of premade tags
-#+begin_src emacs-lisp :tangle config.el
+Better searching through my org files. Will add a function so I can search through a list of premade tags.
+#+begin_src emacs-lisp
 (setq deft-directory "~/org"
       deft-default-extension "org"
       deft-extensions '("org")
@@ -229,7 +243,7 @@ Better searching through my org files. Will add a function so I can search throu
 ** Remote Files (TRAMP)
 Stop timer-driven features (vc, diff-hl, corfu auto-complete) from calling into
 TRAMP while it's already busy, which causes "Forbidden reentrant call of Tramp".
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (load! "lisp/files-and-navigation/remote-files")
 
 (after! tramp
@@ -247,7 +261,7 @@ TRAMP while it's already busy, which causes "Forbidden reentrant call of Tramp".
 * Terminal
 Use Ghostel with the same popup, project-root, and Evil workflow as Doom's
 vterm module.
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (load! "lisp/terminal/ghostel-popup")
 
 (use-package! ghostel
@@ -278,164 +292,169 @@ vterm module.
         "C-q" #'ghostel-send-next-key
         "C-c C-z" #'evil-ghostel-toggle-send-escape))
 
+;; Not ("o" . "open"), which would replace the whole menu.
 (map! :leader
-      :prefix "o" ; not ("o" . "open"), which would replace the whole menu
-      :desc "Toggle Ghostel popup" "t" #'haadi/ghostel-toggle
-      :desc "Open Ghostel here" "T" #'haadi/ghostel-here)
+      (:prefix "o"
+       :desc "Toggle Ghostel popup" "t" #'haadi/ghostel-toggle
+       :desc "Open Ghostel here"    "T" #'haadi/ghostel-here))
 #+end_src
 
 * Org
-#+begin_src emacs-lisp :tangle config.el
+Org loads at startup, so the sections below can change its settings directly.
+#+begin_src emacs-lisp
 (setq org-directory "~/org/")
+
+(use-package! evil-org)
 #+end_src
 
 ** Appearance
-#+begin_src emacs-lisp :tangle config.el
-(setq
- ;; Edit settings
- org-auto-align-tags nil
- org-tags-column 0
- org-fold-catch-invisible-edits 'show-and-error
- org-special-ctrl-a/e t
- org-insert-heading-respect-content t
-
- ;; Org styling, hide markup etc.
- org-hide-emphasis-markers t
- org-pretty-entities t
- org-ellipsis "…"
-
- ;; Agenda styling
- org-agenda-tags-column 0
- org-agenda-block-separator ?─
- org-agenda-time-grid
- '((daily today require-timed)
-   (800 1000 1200 1400 1600 1800 2000)
-   " ┄┄┄┄┄ " "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄")
- org-agenda-current-time-string
- "◀── now ─────────────────────────────────────────────────")
-
-(setq org-modern-star 'replace
+#+begin_src emacs-lisp
+(setq org-ellipsis "…"
+      org-hide-emphasis-markers t
+      org-pretty-entities t
+      org-modern-star 'replace
       org-modern-replace-stars haadi/heading-icons)
 
-(add-hook 'org-mode-hook #'org-modern-mode)
-(add-hook 'org-agenda-finalize-hook #'org-modern-agenda)
+(custom-set-faces!
+  '(org-document-title :inherit outline-1 :foreground "#61afef" :height 1.25 :weight bold)
+  '(org-document-info  :inherit outline-1 :foreground "#5c6370" :height 1.15)
+  '(org-level-1 :inherit outline-1 :height 1.15)
+  '(org-level-2 :inherit outline-2 :height 1.125)
+  '(org-level-3 :inherit outline-3 :height 1.1)
+  '(org-level-4 :inherit outline-4 :height 1.075)
+  '(org-level-5 :inherit outline-5 :height 1.05))
 
-;; This also loads Org, which the LaTeX section below relies on.
-(use-package! evil-org
-  :config
-  (custom-set-faces
-   '(org-document-title ((t (:inherit outline-1 :foreground "#61afef" :height 1.25 :weight bold))))
-   '(org-document-info ((t (:inherit outline-1 :foreground "#5c6370" :height 1.15))))
-   '(org-level-1 ((t (:inherit outline-1 :height 1.15))))
-   '(org-level-2 ((t (:inherit outline-2 :height 1.125))))
-   '(org-level-3 ((t (:inherit outline-3 :height 1.1))))
-   '(org-level-4 ((t (:inherit outline-4 :height 1.075))))
-   '(org-level-5 ((t (:inherit outline-5 :height 1.05))))))
+(add-hook 'org-mode-hook #'org-modern-mode)
 #+end_src
 
 ** Editing
-=TAB= and =S-TAB= indent and outdent list items, and fold everywhere else
-#+begin_src emacs-lisp :tangle config.el
+=TAB= and =S-TAB= indent and outdent list items, and fold everywhere else.
+=s-b=, =s-i=, =s-l= and =s-u= make the word at point bold, italic, verbatim or underlined.
+#+begin_src emacs-lisp
 (load! "lisp/org/editing")
 
-(map! :map org-mode-map
-      :ni "TAB" #'haadi/org-indent-list-item-or-cycle
-      :ni "<tab>" #'haadi/org-indent-list-item-or-cycle
-      :ni "<backtab>" #'haadi/org-outdent-list-item-or-cycle
-      :ni "<S-tab>" #'haadi/org-outdent-list-item-or-cycle
+(setq org-auto-align-tags nil
+      org-tags-column 0
+      org-fold-catch-invisible-edits 'show-and-error
+      org-insert-heading-respect-content t
+      org-special-ctrl-a/e t)
+
+;; In evil-org's keymap because its own TAB bindings would win over org-mode-map's.
+(map! :map evil-org-mode-map
+      :ni "TAB"             #'haadi/org-indent-list-item-or-cycle
+      :ni "<tab>"           #'haadi/org-indent-list-item-or-cycle
+      :ni "<backtab>"       #'haadi/org-outdent-list-item-or-cycle
+      :ni "<S-tab>"         #'haadi/org-outdent-list-item-or-cycle
       :ni "<S-iso-lefttab>" #'haadi/org-outdent-list-item-or-cycle)
-#+end_src
 
-Emphasize the word at point
-#+begin_src emacs-lisp :tangle config.el
 (map! :map org-mode-map
-      "s-b" (cmd! (haadi/org-emphasize-word ?\*))
-      "s-i" (cmd! (haadi/org-emphasize-word ?\/))
-      "s-l" (cmd! (haadi/org-emphasize-word ?\=))
-      "s-u" (cmd! (haadi/org-emphasize-word ?\_)))
+      "s-b" (cmd! (haadi/org-emphasize-word ?*))
+      "s-i" (cmd! (haadi/org-emphasize-word ?/))
+      "s-l" (cmd! (haadi/org-emphasize-word ?=))
+      "s-u" (cmd! (haadi/org-emphasize-word ?_)))
 #+end_src
 
-** Agenda and Babel
-#+begin_src emacs-lisp :tangle config.el
+** Agenda
+#+begin_src emacs-lisp
 (load! "lisp/org/agenda")
 
-(map! :map org-mode-map :leader :desc "Babel Tangle" :n "m k" #'org-babel-tangle)
-(map! :map org-mode-map :leader :desc "Babel Tangle File" :n "m K" #'org-babel-tangle-file)
-(map! :map org-mode-map :leader :desc "Daily Agenda" :n "m D" #'haadi/org-agenda-daily)
+(setq org-agenda-tags-column 0
+      org-agenda-block-separator ?─
+      org-agenda-current-time-string "◀── now ─────────────────────────────────────────────────"
+      org-agenda-time-grid '((daily today require-timed)
+                             (800 1000 1200 1400 1600 1800 2000)
+                             " ┄┄┄┄┄ " "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"))
+
+(add-hook 'org-agenda-finalize-hook #'org-modern-agenda)
+
+(map! :map org-mode-map
+      :localleader
+      :desc "Daily agenda" "D" #'haadi/org-agenda-daily)
 #+end_src
 
 ** Capture
 Quick capture from anywhere: =SPC X= inside Emacs, =SUPER+N= from Hyprland (floating popup).
 Todos and links land in =inbox.org= to be refiled later; journal entries go in today's daily note.
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (load! "lisp/org/capture")
 
-(after! org
-  (setq org-capture-templates
-        `(("t" ,(haadi/capture-label "nf-md-checkbox_blank_outline" 'nerd-icons-blue "Todo")
-           entry (file+headline "inbox.org" "Inbox")
-           "* TODO %?\n%U\n%i" :empty-lines-before 1)
-          ("s" ,(haadi/capture-label "nf-md-calendar_clock" 'nerd-icons-orange "Scheduled todo")
-           entry (file+headline "inbox.org" "Inbox")
-           "* TODO %?\nSCHEDULED: %^t\n%U" :empty-lines-before 1)
-          ("l" ,(haadi/capture-label "nf-md-link_variant" 'nerd-icons-cyan "Link (from clipboard)")
-           entry (file+headline "inbox.org" "Reading")
-           "* TODO %(org-cliplink-capture)\n%U\n%?" :empty-lines-before 1)
-          ("j" ,(haadi/capture-label "nf-md-book_open_variant" 'nerd-icons-purple "Journal")
-           entry (file haadi/org-daily-file)
-           "* %<%H:%M> %?" :empty-lines-before 1)
-          ("n" ,(haadi/capture-label "nf-md-note_text_outline" 'nerd-icons-green "Note")
-           entry (file+headline "notes.org" "Notes")
-           "* %^{Title}\n%U\n%?" :empty-lines-before 1))
+(setq org-capture-templates
+      `(("t" ,(haadi/capture-label "nf-md-checkbox_blank_outline" 'nerd-icons-blue "Todo")
+         entry (file+headline "inbox.org" "Inbox")
+         "* TODO %?\n%U\n%i" :empty-lines-before 1)
+        ("s" ,(haadi/capture-label "nf-md-calendar_clock" 'nerd-icons-orange "Scheduled todo")
+         entry (file+headline "inbox.org" "Inbox")
+         "* TODO %?\nSCHEDULED: %^t\n%U" :empty-lines-before 1)
+        ("l" ,(haadi/capture-label "nf-md-link_variant" 'nerd-icons-cyan "Link (from clipboard)")
+         entry (file+headline "inbox.org" "Reading")
+         "* TODO %(org-cliplink-capture)\n%U\n%?" :empty-lines-before 1)
+        ("j" ,(haadi/capture-label "nf-md-book_open_variant" 'nerd-icons-purple "Journal")
+         entry (file haadi/org-daily-file)
+         "* %<%H:%M> %?" :empty-lines-before 1)
+        ("n" ,(haadi/capture-label "nf-md-note_text_outline" 'nerd-icons-green "Note")
+         entry (file+headline "notes.org" "Notes")
+         "* %^{Title}\n%U\n%?" :empty-lines-before 1))
 
-        ;; Refiling inbox items: pick any heading in one flat completion prompt
-        org-refile-use-outline-path 'file
-        org-outline-path-complete-in-steps nil
-        org-refile-allow-creating-parent-nodes 'confirm
+      ;; Popup size (Hyprland centers it)
+      +org-capture-frame-parameters (haadi/capture-frame-parameters 90 22))
 
-        ;; Popup size (Hyprland centers it)
-        +org-capture-frame-parameters (haadi/capture-frame-parameters 90 22))
+;; Start typing immediately
+(add-hook 'org-capture-mode-hook #'evil-insert-state)
+#+end_src
 
-  ;; Start typing immediately
-  (add-hook 'org-capture-mode-hook #'evil-insert-state))
+** Refiling
+Pick any heading in one flat completion prompt.
+#+begin_src emacs-lisp
+(setq org-refile-use-outline-path 'file
+      org-outline-path-complete-in-steps nil
+      org-refile-allow-creating-parent-nodes 'confirm)
+#+end_src
+
+** Babel
+#+begin_src emacs-lisp
+(map! :map org-mode-map
+      :localleader
+      :desc "Tangle"      "k" #'org-babel-tangle
+      :desc "Tangle file" "K" #'org-babel-tangle-file)
+#+end_src
+
+** Table of Contents
+#+begin_src emacs-lisp
+(use-package! toc-org
+  :hook (org-mode . toc-org-enable))
+#+end_src
+
+** LaTeX Previews
+For some reason LaTeX embeds look like utter garbage on Mac (and Linux too, for that matter),
+so we render them at 3x the size and then scale them down.
+
+Don't enable =org-cdlatex-mode=: it needs AucTeX, which isn't installed because Doom's LaTeX
+module is off, and without it every Org buffer fails to open.
+#+begin_src emacs-lisp
+(load! "lisp/org/latex-previews")
+
+(setq org-preview-latex-default-process 'dvisvgm)
+(plist-put org-format-latex-options :scale 3)
+(add-to-list 'org-latex-packages-alist '("" "braket" t))
+
+(advice-add 'org--create-inline-image :filter-return #'haadi/image-scale-advice)
+(advice-add 'org--make-preview-overlay :after #'haadi/overlay-scale-advice)
 #+end_src
 
 ** Encryption
 Files ending in =.gpg= are encrypted to my notes key. Unlocking asks for my fingerprint
 (=~/.local/bin/pinentry-fprint= unseals the key's passphrase from the TPM), then gpg-agent
 keeps it unlocked for 30 minutes.
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (after! epa
   (setq epa-file-encrypt-to '("8F703CFB417B16458079A600D91480676BF704B4")
         epa-file-select-keys 'silent))
 #+end_src
 
-** Table of Contents
-#+begin_src emacs-lisp :tangle config.el
-(use-package toc-org
-  :commands toc-org-enable
-  :init (add-hook 'org-mode-hook 'toc-org-enable))
-#+end_src
-
-** LaTeX Previews
-For some reason (even on emacs-plus) LaTeX embeds look like utter garbage on Mac (and Linux too for that matter). So, we do some elisp magic to make them look great! We render them at 3x the size, and then scale them down
-#+begin_src emacs-lisp :tangle config.el
-(load! "lisp/org/latex-previews")
-
-(setq org-preview-latex-default-process 'dvisvgm)
-(plist-put org-format-latex-options :scale 3)
-(advice-add 'org--create-inline-image :filter-return #'haadi/image-scale-advice)
-(advice-add 'org--make-preview-overlay :after #'haadi/overlay-scale-advice)
-
-;; Keep Org independent of AucTeX: the Doom LaTeX module is disabled, and
-;; enabling `org-cdlatex-mode' makes every Org buffer fail to open without it.
-(with-eval-after-load 'org
-  (add-to-list 'org-latex-packages-alist '("" "braket" t)))
-#+end_src
-
 * Writing
 ** Grammarly
 Uses Grammarly's MCP server (beta) with my account. Sign in with =M-x haadi/grammarly-login=.
+
 - =SPC b g= checks the region or buffer. Red underlines are mistakes, blue are clarity.
 - With the cursor on an underline, a card shows the fix. =C-c C-c= or =RET= accepts it, =C-c C-k= dismisses it.
 - =]g= and =[g= move between suggestions.
@@ -443,107 +462,108 @@ Uses Grammarly's MCP server (beta) with my account. Sign in with =M-x haadi/gram
 - =SPC b e= marks corrections right in the region or paragraph; the same keys apply or discard them all. With =SPC u= first, it asks for a voice.
 - =SPC b G= clears the underlines.
 - =M-x haadi/grammarly-on-save-mode= checks changed paragraphs on save, in this buffer only.
-#+begin_src emacs-lisp :tangle config.el
+
+#+begin_src emacs-lisp
 (load! "lisp/writing/grammarly")
 
 (map! :leader
       (:prefix "b"
-       :desc "Grammarly Check" "g" #'haadi/grammarly-check
-       :desc "Clear Grammarly" "G" #'haadi/grammarly-clear
-       :desc "Grammarly Rewrite" "e" #'haadi/grammarly-rewrite))
+       :desc "Grammarly check"   "g" #'haadi/grammarly-check
+       :desc "Grammarly clear"   "G" #'haadi/grammarly-clear
+       :desc "Grammarly rewrite" "e" #'haadi/grammarly-rewrite))
 #+end_src
 
 ** Pangram (AI detection)
-=SPC b a= sends the selected region (or the paragraph at point) to [[https://docs.pangram.com][Pangram]]
-and highlights each passage by its verdict: red is AI-generated, yellow is AI-assisted, green is human.
-Editing a highlighted passage clears its highlight, since the verdict no longer applies.
-=SPC b A= clears them all. The key is =PANGRAM_API_KEY= in =~/org/.env=.
-#+begin_src emacs-lisp :tangle config.el
+Uses [[https://docs.pangram.com][Pangram]]. The key is =PANGRAM_API_KEY= in =~/org/.env=.
+
+- =SPC b a= checks the region or paragraph. Red is AI-generated, yellow is AI-assisted, green is human.
+- Editing a highlighted passage clears its highlight, since the verdict no longer applies.
+- =SPC b A= clears them all.
+
+#+begin_src emacs-lisp
 (load! "lisp/writing/pangram")
 
 (map! :leader
       (:prefix "b"
-       :desc "AI Check (Pangram)" "a" #'haadi/pangram-check
-       :desc "Clear AI Highlights" "A" #'haadi/pangram-clear))
+       :desc "Pangram check" "a" #'haadi/pangram-check
+       :desc "Pangram clear" "A" #'haadi/pangram-clear))
 #+end_src
 
 * Programming
 ** Performance
-I added way too much ram for garbage collection, but I have the RAM so I may as well use it to make sure that my editing isn't slow lol
-#+begin_src emacs-lisp :tangle config.el
-(setq gc-cons-threshold 250000000) ;; 250mb
-(setq read-process-output-max (* 8192 1024)) ;; 8mb
+#+begin_src emacs-lisp
+(setq gc-cons-threshold (* 250 1000 1000)      ; 250 MB
+      read-process-output-max (* 8 1024 1024)) ; 8 MB
 #+end_src
 
 ** LSP
-#+begin_src emacs-lisp :tangle config.el
-(add-hook 'eglot-managed-mode-hook (lambda () (eglot-inlay-hints-mode -1)))
+Eglot, made stupid fast by =eglot-booster=. =SPC c f= formats with Ruff in Python and with the language server elsewhere.
+#+begin_src emacs-lisp
+(load! "lisp/programming/formatting")
 
-;; Makes Eglot stupid fast
-(use-package eglot-booster
+(use-package! eglot-booster
   :after eglot
   :config (eglot-booster-mode))
 
-(load! "lisp/programming/formatting")
+;; No inlay hints
+(add-hook! 'eglot-managed-mode-hook (eglot-inlay-hints-mode -1))
 
 (map! :leader
       (:prefix "c"
-       :desc "Format Buffer" "f" #'haadi/format-buffer
-       :desc "Docs Glance" "h" #'eldoc-box-hover-at-point-mode))
+       :desc "Format buffer" "f" #'haadi/format-buffer
+       :desc "Docs at point" "h" #'eldoc-box-hover-at-point-mode))
 #+end_src
 
 ** Errors
-Modern looking flymake/check
-#+begin_src emacs-lisp :tangle config.el
-(add-hook 'flycheck-mode-hook #'flyover-mode)
-
-(setq flyover-levels '(error warning)) ;; options: error, warning, info
-
-(setq flyover-use-theme-colors t)
-(setq flyover-debounce-interval 0.2)
-
-(setq flyover-hide-when-cursor-is-on-same-line t)
-(setq flyover-hide-checker-name t)
-(setq flyover-show-virtual-line nil)
-(setq flyover-show-at-eol t)
-
+Flyover shows Flycheck errors at the end of the line. =SPC c X= lists them for the whole project.
+#+begin_src emacs-lisp
 (load! "lisp/programming/errors")
-(advice-add 'flycheck-popup-tip-mode :after #'haadi/disable-flycheck-popup-tip-mode)
-#+end_src
 
-Project-wide error list
-#+begin_src emacs-lisp :tangle config.el
-(map! :leader :desc "Show Project Errors" "c X" #'flycheck-projectile-list-errors)
+(setq flyover-levels '(error warning) ; options: error, warning, info
+      flyover-use-theme-colors t
+      flyover-debounce-interval 0.2
+      flyover-hide-when-cursor-is-on-same-line t
+      flyover-hide-checker-name t
+      flyover-show-virtual-line nil
+      flyover-show-at-eol t)
+
+(add-hook 'flycheck-mode-hook #'flyover-mode)
+(advice-add 'flycheck-popup-tip-mode :after #'haadi/disable-flycheck-popup-tip-mode)
+
+(map! :leader
+      (:prefix "c"
+       :desc "Project errors" "X" #'flycheck-projectile-list-errors))
+
 (map! :map flycheck-projectile-error-list-mode-map
       :n "j" #'evil-next-line
       :n "k" #'evil-previous-line)
 #+end_src
 
 ** Lookup Providers
-Great tool called lookup which enables searching for code issues straight from emacs
-#+begin_src emacs-lisp :tangle config.el
+Search these sites straight from Emacs.
+#+begin_src emacs-lisp
 (setq +lookup-provider-url-alist
-      '(("Doom issues" "https://github.com/orgs/doomemacs/projects/2/views/30?filterQuery=%s")
-        ("Doom discourse" "https://discourse.doomemacs.org/search?q=%s")
-        ("Oogle" "https://ooglester.com/search?q=%s")
-        ("Google images" "https://www.google.com/images?q=%s")
-        ("Google maps" "https://maps.google.com/maps?q=%s")
+      '(("Doom issues"       "https://github.com/orgs/doomemacs/projects/2/views/30?filterQuery=%s")
+        ("Doom discourse"    "https://discourse.doomemacs.org/search?q=%s")
+        ("Oogle"             "https://ooglester.com/search?q=%s")
+        ("Google images"     "https://www.google.com/images?q=%s")
+        ("Google maps"       "https://maps.google.com/maps?q=%s")
         ("Project Gutenberg" "http://www.gutenberg.org/ebooks/search/?query=%s")
-        ("DevDocs.io" "https://devdocs.io/#q=%s")
-        ("StackOverflow" "https://stackoverflow.com/search?q=%s")
-        ("Github" "https://github.com/search?ref=simplesearch&q=%s")
-        ("Youtube" "https://youtube.com/results?aq=f&oq=&search_query=%s")
-        ("Wolfram alpha" "https://wolframalpha.com/input/?i=%s")
-        ("Wikipedia" "https://wikipedia.org/search-redirect.php?language=en&go=Go&search=%s")
-        ("MDN" "https://developer.mozilla.org/en-US/search?q=%s")
-        ("Internet archive" "https://web.archive.org/web/*/%s")
-        ("Sourcegraph" "https://sourcegraph.com/search?q=context:global+%s&patternType=literal")
-        ("Rust Docs" "https://doc.rust-lang.org/std/?search=%s")))
+        ("DevDocs.io"        "https://devdocs.io/#q=%s")
+        ("StackOverflow"     "https://stackoverflow.com/search?q=%s")
+        ("Github"            "https://github.com/search?ref=simplesearch&q=%s")
+        ("Youtube"           "https://youtube.com/results?aq=f&oq=&search_query=%s")
+        ("Wolfram alpha"     "https://wolframalpha.com/input/?i=%s")
+        ("Wikipedia"         "https://wikipedia.org/search-redirect.php?language=en&go=Go&search=%s")
+        ("MDN"               "https://developer.mozilla.org/en-US/search?q=%s")
+        ("Internet archive"  "https://web.archive.org/web/*/%s")
+        ("Sourcegraph"       "https://sourcegraph.com/search?q=context:global+%s&patternType=literal")
+        ("Rust Docs"         "https://doc.rust-lang.org/std/?search=%s")))
 #+end_src
 
 ** Local LLM
-LFM3-1.7B served by llama-server (systemd user unit =llama-server.service=), nothing leaves the laptop
-#+begin_src emacs-lisp :tangle config.el
+LFM3-1.7B served by llama-server (systemd user unit =llama-server.service=). Nothing leaves the laptop.
+#+begin_src emacs-lisp
 (after! gptel
   (setq gptel-model 'lfm3-1.7b
         gptel-temperature 0.1
@@ -556,59 +576,56 @@ LFM3-1.7B served by llama-server (systemd user unit =llama-server.service=), not
 
 * Languages
 ** C/C++
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (set-eglot-client! 'c-ts-mode '("clangd" "-j=3" "--clang-tidy"))
-(add-hook! '(c-mode-hook c-ts-mode-hook c++-mode-hook c++-ts-mode-hook) #'eglot-ensure)
 
+;; Use c++-mode, not its tree-sitter version
 (rassq-delete-all 'c++-ts-mode auto-mode-alist)
-#+end_src
 
-Tab width of 2 for C++
-#+begin_src emacs-lisp :tangle config.el
 (setq-hook! 'c++-mode-hook
   c-basic-offset 2
   tab-width 2)
+
+(add-hook! '(c-mode-hook c-ts-mode-hook c++-mode-hook c++-ts-mode-hook) #'eglot-ensure)
 #+end_src
 
 ** Python
-#+begin_src emacs-lisp :tangle config.el
+Ty for the language server, Ruff for formatting. A project's own copy in =.venv= always wins;
+the global ones are for projects that haven't added them yet.
+#+begin_src emacs-lisp
 (load! "lisp/languages/python-tools")
 
-;; A project's pinned Ty always wins; ~/.local/bin/ty is the fallback for new
-;; projects that have not added Ty to their environment yet.
 (set-eglot-client! '(python-mode python-ts-mode) #'haadi/python-ty-command)
 
 (add-hook! '(python-mode-hook python-ts-mode-hook) #'eglot-ensure)
 #+end_src
 
-=SPC c f= formats with Ruff, since Ty doesn't format (see [[*LSP][LSP]]).
-
 ** Rust
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (after! rustic
   (setq rustic-format-on-save nil))
+
 (add-hook! '(rustic-mode-hook rust-ts-mode-hook) #'eglot-ensure)
 #+end_src
 
 ** TypeScript
-#+begin_src emacs-lisp :tangle config.el
-(use-package typescript-ts-mode
-  :mode (("\\.ts\\'" . typescript-ts-mode)))
-(use-package tsx-ts-mode
-  :mode (("\\.tsx\\'" . tsx-ts-mode)))
+#+begin_src emacs-lisp
+(use-package! typescript-ts-mode
+  :mode (("\\.ts\\'"  . typescript-ts-mode)
+         ("\\.tsx\\'" . tsx-ts-mode)))
 #+end_src
 
 ** Typst
-#+begin_src emacs-lisp :tangle config.el
-(set-eglot-client! 'typst-ts-mode '("tinymist"))
-(add-hook! 'typst-ts-mode-hook #'eglot-ensure)
-#+end_src
+Heading icons and sizes, and text indented under its heading, like Org and Markdown.
+This is display-only: the file is unchanged.
 
-Show heading icons and sizes, and indent text under its heading, like Org and
-Markdown. Display-only: the file is unchanged. Toggle icons with =SPC m t m=.
-=TAB= on a heading folds it; =S-TAB= folds the whole buffer.
-#+begin_src emacs-lisp :tangle config.el
+- =TAB= on a heading folds it; =S-TAB= folds the whole buffer.
+- =SPC m t m= toggles the icons.
+
+#+begin_src emacs-lisp
 (load! "lisp/languages/typst-outline")
+
+(set-eglot-client! 'typst-ts-mode '("tinymist"))
 
 ;; Must be set before typst-ts-mode loads, or headings share one face.
 (setq typst-ts-markup-header-same-height nil)
@@ -627,32 +644,30 @@ Markdown. Display-only: the file is unchanged. Toggle icons with =SPC m t m=.
      typst-ts-markup-header-face-6 typst-ts-markup-header-indicator-face-6)
     :inherit outline-5 :height 1.05))
 
+(add-hook! 'typst-ts-mode-hook
+           #'haadi/typst-enable-folding
+           #'haadi/typst-enable-org-indentation
+           #'eglot-ensure)
+
 (map! :after typst-ts-mode
       :map typst-ts-mode-map
+      :n "TAB"             #'haadi/typst-cycle
+      :n "<tab>"           #'haadi/typst-cycle
+      :n "<backtab>"       #'outline-cycle-buffer
+      :n "<S-tab>"         #'outline-cycle-buffer
+      :n "<S-iso-lefttab>" #'outline-cycle-buffer
+
       :localleader
       (:prefix ("t" . "toggle")
        :desc "Heading icons" "m" #'haadi/typst-toggle-heading-icons))
-
-(add-hook 'typst-ts-mode-hook #'haadi/typst-enable-org-indentation)
-
-(add-hook 'typst-ts-mode-hook #'haadi/typst-enable-folding)
-
-(map! :after typst-ts-mode
-      :map typst-ts-mode-map
-      :n "TAB" #'haadi/typst-cycle
-      :n "<tab>" #'haadi/typst-cycle
-      :n "<backtab>" #'outline-cycle-buffer
-      :n "<S-tab>" #'outline-cycle-buffer
-      :n "<S-iso-lefttab>" #'outline-cycle-buffer)
 #+end_src
 
 ** Markdown
-Render Markdown markup and headings similarly to Org mode. Markup hiding can
-still be toggled with =SPC m t m=.
-#+begin_src emacs-lisp :tangle config.el
+Markup and headings look like they do in Org. =SPC m t m= toggles markup hiding.
+#+begin_src emacs-lisp
 (load! "lisp/languages/markdown-outline")
 
-(use-package markdown-mode
+(use-package! markdown-mode
   :mode (("\\.mdx\\'" . gfm-mode)
          ("\\.md\\'" . gfm-mode))
   :init
@@ -673,34 +688,31 @@ still be toggled with =SPC m t m=.
     '(markdown-header-face-5 :inherit outline-4 :height 1.075)
     '(markdown-header-face-6 :inherit outline-5 :height 1.05))
 
-  (add-hook 'markdown-mode-hook #'haadi/markdown-enable-org-indentation)
-
-  (add-hook 'gfm-mode-hook #'haadi/markdown-enable-org-indentation)
-
-  (map! :map markdown-mode-map
-        :i "RET" #'markdown-enter-key
-        :i "S-RET" #'newline
-        :i [S-return] #'newline
-        :ni "s-RET" #'haadi/markdown-continue-heading
-        :ni [s-return] #'haadi/markdown-continue-heading
-        :n "TAB" #'haadi/markdown-indent-list-item-or-cycle
-        :n "<tab>" #'haadi/markdown-indent-list-item-or-cycle
-        :n "<backtab>" #'haadi/markdown-outdent-list-item-or-cycle
-        :n "<S-tab>" #'haadi/markdown-outdent-list-item-or-cycle
-        :n "<S-iso-lefttab>" #'haadi/markdown-outdent-list-item-or-cycle
-        :i "TAB" #'haadi/markdown-insert-demote-heading-or-tab
-        :i "<tab>" #'haadi/markdown-insert-demote-heading-or-tab
-        :i "<backtab>" #'haadi/markdown-insert-promote-heading-or-shifttab
-        :i "<S-tab>" #'haadi/markdown-insert-promote-heading-or-shifttab
-        :i "<S-iso-lefttab>" #'haadi/markdown-insert-promote-heading-or-shifttab)
+  (add-hook! '(markdown-mode-hook gfm-mode-hook) #'haadi/markdown-enable-org-indentation)
+  (advice-add 'markdown-fontify-headings :around #'haadi/markdown-fontify-heading-icon-a)
 
   (map! :map markdown-mode-map
+        :i  "RET"             #'markdown-enter-key
+        :i  "S-RET"           #'newline
+        :i  [S-return]        #'newline
+        :ni "s-RET"           #'haadi/markdown-continue-heading
+        :ni [s-return]        #'haadi/markdown-continue-heading
+
+        :n  "TAB"             #'haadi/markdown-indent-list-item-or-cycle
+        :n  "<tab>"           #'haadi/markdown-indent-list-item-or-cycle
+        :n  "<backtab>"       #'haadi/markdown-outdent-list-item-or-cycle
+        :n  "<S-tab>"         #'haadi/markdown-outdent-list-item-or-cycle
+        :n  "<S-iso-lefttab>" #'haadi/markdown-outdent-list-item-or-cycle
+
+        :i  "TAB"             #'haadi/markdown-insert-demote-heading-or-tab
+        :i  "<tab>"           #'haadi/markdown-insert-demote-heading-or-tab
+        :i  "<backtab>"       #'haadi/markdown-insert-promote-heading-or-shifttab
+        :i  "<S-tab>"         #'haadi/markdown-insert-promote-heading-or-shifttab
+        :i  "<S-iso-lefttab>" #'haadi/markdown-insert-promote-heading-or-shifttab
+
         :localleader
         (:prefix ("l" . "links")
-         :desc "Insert link" "l" #'markdown-insert-link))
-
-  (advice-add 'markdown-fontify-headings :around
-              #'haadi/markdown-fontify-heading-icon-a))
+         :desc "Insert link" "l" #'markdown-insert-link)))
 #+end_src
 
 *** Tables
@@ -726,7 +738,7 @@ Markdown alignment to keep editing responsive.
 
 Org spreadsheet formulas and merged cells are not part of Markdown pipe-table
 syntax. This setup retains Markdown's native table editor and file format.
-#+begin_src emacs-lisp :tangle config.el
+#+begin_src emacs-lisp
 (load! "lisp/languages/markdown-tables")
 
 (use-package! valign
@@ -742,19 +754,15 @@ syntax. This setup retains Markdown's native table editor and file format.
         '(markdown-mode gfm-mode)
         markdown-table-wrap-pretty-auto-rewrap-on-resize t)
   :config
-  (after! valign
-    (advice-add 'valign-table-maybe :around
-                #'haadi/markdown-table-valign-source-only))
-
-  (advice-add 'markdown-table-wrap-pretty--decorate-table :before
-              #'haadi/markdown-table-clear-valign)
-
   (add-hook 'markdown-mode-hook #'haadi/markdown-tables-setup t)
+
+  (after! valign
+    (advice-add 'valign-table-maybe :around #'haadi/markdown-table-valign-source-only))
+  (advice-add 'markdown-table-wrap-pretty--decorate-table :before #'haadi/markdown-table-clear-valign)
 
   ;; Markdown's code-block commit hook adds a newline. Cells must stay
   ;; on one physical line, so handle that hook differently inside tables.
-  (advice-add 'markdown--edit-indirect-after-commit-function :around
-              #'haadi/markdown-table-cell-finish)
+  (advice-add 'markdown--edit-indirect-after-commit-function :around #'haadi/markdown-table-cell-finish)
 
   (map! :map markdown-mode-map
         "C-c `" #'haadi/markdown-table-edit-cell
