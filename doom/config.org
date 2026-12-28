@@ -27,11 +27,11 @@ Sections go in the same order where they can: load functions, then settings, fac
 
 ;; Programming
 (package! eglot)
-(package! lsp-booster :recipe (:host github :repo "blahgeek/emacs-lsp-booster"))
-(package! eglot-booster :recipe (:host github :repo "jdtsmith/eglot-booster"))
+(package! eglot-booster :recipe (:host github :repo "jdtsmith/eglot-booster")) ; needs emacs-lsp-booster on PATH
 (package! eldoc-box)
 (package! flycheck-projectile)
 (package! flyover)
+(package! flycheck-popup-tip :disable t) ; Flyover shows errors instead
 
 ;; Typst my beloved
 (package! typst-ts-mode)
@@ -57,8 +57,7 @@ Sections go in the same order where they can: load functions, then settings, fac
 ** Defaults
 #+begin_src emacs-lisp
 (setq display-line-numbers-type 'visual
-      scroll-margin 8
-      mode-require-final-newline nil) ; stops snippets from adding a new line
+      scroll-margin 8)
 
 (setq-default line-spacing 0.12
               tab-width 4)
@@ -68,27 +67,6 @@ Sections go in the same order where they can: load functions, then settings, fac
 The =atom-one-dark= theme for Emacs doesn't have configuration for vterm/corfu, so I'm just patching =doom-one=.
 #+begin_src emacs-lisp
 (setq doom-theme 'doom-one)
-
-(after! doom-themes
-  (setq doom-one-palette-overrides
-        '((bg          . "#282c34")
-          (bg-alt      . "#21252b")
-          (fg          . "#abb2bf")
-          (fg-alt      . "#828997")
-          (red         . "#e06c75")
-          (dark-red    . "#be5046")
-          (green       . "#98c379")
-          (teal        . "#56b6c2")
-          (yellow      . "#e5c07b")
-          (dark-yellow . "#d19a66")
-          (blue        . "#61afef")
-          (dark-blue   . "#1e6fb4")
-          (magenta     . "#c678dd")
-          (grey        . "#5c6370")
-          (dark-grey   . "#3e4451")
-          (light-grey  . "#abb2bf")
-          (comment     . "#5c6370")
-          (highlight   . "#3e4451"))))
 
 (custom-set-faces!
   '(font-lock-comment-face       :foreground "#5c6370")
@@ -136,8 +114,8 @@ No completion popups while writing prose.
 (global-corfu-mode)
 (corfu-history-mode)
 
-(setq corfu-auto-prefix 1
-      corfu-auto-delay 0.01
+(setq corfu-auto-prefix 2
+      corfu-auto-delay 0.1
       corfu-sort-function nil)
 
 (after! corfu
@@ -355,6 +333,7 @@ Org loads at startup, so the sections below can change its settings directly.
 #+end_src
 
 ** Agenda
+Covers =~/org= plus any file in its subfolders with an open TODO or a date, found again each time.
 #+begin_src emacs-lisp
 (load! "lisp/org/agenda")
 
@@ -366,6 +345,9 @@ Org loads at startup, so the sections below can change its settings directly.
                              " ┄┄┄┄┄ " "┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄"))
 
 (add-hook 'org-agenda-finalize-hook #'org-modern-agenda)
+
+(dolist (command '(org-agenda org-agenda-redo org-refile-get-targets))
+  (advice-add command :before #'haadi/org-refresh-agenda-files))
 
 (map! :map org-mode-map
       :localleader
@@ -492,12 +474,13 @@ Uses [[https://docs.pangram.com][Pangram]]. The key is =PANGRAM_API_KEY= in =~/o
 * Programming
 ** Performance
 #+begin_src emacs-lisp
-(setq gc-cons-threshold (* 250 1000 1000)      ; 250 MB
-      read-process-output-max (* 8 1024 1024)) ; 8 MB
+(setq read-process-output-max (* 8 1024 1024)    ; 8 MB
+      gcmh-low-cons-threshold (* 64 1024 1024)) ; 64 MB, or terminal redraws trigger constant GCs while idle
 #+end_src
 
 ** LSP
-Eglot, made stupid fast by =eglot-booster=. =SPC c f= formats with Ruff in Python and with the language server elsewhere.
+Eglot, made stupid fast by =eglot-booster=. =SPC c f= formats everything: with the
+language server if it can, Ruff in Python (Ty can't format), and Prettier, shfmt and so on elsewhere.
 #+begin_src emacs-lisp
 (load! "lisp/programming/formatting")
 
@@ -511,14 +494,12 @@ Eglot, made stupid fast by =eglot-booster=. =SPC c f= formats with Ruff in Pytho
 (map! :leader
       (:prefix "c"
        :desc "Format buffer" "f" #'haadi/format-buffer
-       :desc "Docs at point" "h" #'eldoc-box-hover-at-point-mode))
+       :desc "Docs at point" "h" #'eldoc-box-help-at-point))
 #+end_src
 
 ** Errors
 Flyover shows Flycheck errors at the end of the line. =SPC c X= lists them for the whole project.
 #+begin_src emacs-lisp
-(load! "lisp/programming/errors")
-
 (setq flyover-levels '(error warning) ; options: error, warning, info
       flyover-use-theme-colors t
       flyover-debounce-interval 0.2
@@ -528,7 +509,6 @@ Flyover shows Flycheck errors at the end of the line. =SPC c X= lists them for t
       flyover-show-at-eol t)
 
 (add-hook 'flycheck-mode-hook #'flyover-mode)
-(advice-add 'flycheck-popup-tip-mode :after #'haadi/disable-flycheck-popup-tip-mode)
 
 (map! :leader
       (:prefix "c"
@@ -574,6 +554,68 @@ LFM3-1.7B served by llama-server (systemd user unit =llama-server.service=). Not
                         :models '(lfm3-1.7b))))
 #+end_src
 
+** Crete
+Cloud client for Crete over its remote MCP server (=https://mcp.crete.oros.sh=), kept in its own repo at =~/Projects/crete.el=.
+Sign in once with =M-x crete-login= (=SPC C L=); open the hub with =SPC o c= or =SPC C m=.
+#+begin_src emacs-lisp
+(add-to-list 'load-path (expand-file-name "~/Projects/crete.el"))
+
+(use-package! crete
+  :commands (crete crete-menu crete-login crete-logout crete-auth-status
+             crete-ask crete-compose crete-ask-with-agent crete-ask-region
+             crete-ask-buffer crete-chats crete-chat-open crete-open-active
+             crete-search crete-memory-brief crete-memory-browse
+             crete-memory-open crete-memory-search crete-remember
+             crete-select-agent crete-select-model crete-select-reasoning
+             crete-set-workspace crete-mode-line-mode)
+  :config
+  (crete-mode-line-mode 1)
+  (set-popup-rule! "^\\*Crete \\(Compose\\|Remember\\)\\*"
+    :size 0.30 :vslot -3 :select t :quit nil :ttl 0)
+  (set-popup-rule! "^\\*Crete Files:"
+    :size 0.35 :vslot -2 :select t :quit t :ttl 0)
+  (map! :map crete-chat-mode-map
+        :localleader
+        :desc "Reply (compose)"   "r" #'crete-chat-reply
+        :desc "Quick reply"       "a" #'crete-chat-quick-reply
+        :desc "Approve pending"   "y" #'crete-chat-approve
+        :desc "Deny pending"      "n" #'crete-chat-deny
+        :desc "Answer question"   "A" #'crete-chat-answer
+        :desc "Stop run"          "x" #'crete-chat-stop
+        :desc "Chat files"        "f" #'crete-chat-files
+        :desc "Open in browser"   "o" #'crete-chat-open-in-browser
+        :desc "Refresh"           "g" #'crete-chat-refresh)
+  (map! :map crete-compose-mode-map
+        :localleader
+        :desc "Send"              "c" #'crete-compose-send
+        :desc "Cancel"            "k" #'crete-compose-cancel
+        :desc "Attach file"       "a" #'crete-compose-attach-file
+        :desc "Attach buffer"     "b" #'crete-compose-attach-buffer
+        :desc "Clear attachments" "d" #'crete-compose-clear-attachments
+        :desc "Pick agent/skill"  "g" #'crete-compose-pick-agent
+        :desc "Set model"         "m" #'crete-compose-set-model
+        :desc "Set reasoning"     "r" #'crete-compose-set-reasoning))
+
+(map! :leader
+      (:prefix "o"
+       :desc "Crete" "c" #'crete)
+      (:prefix ("C" . "crete")
+       :desc "Menu"              "m" #'crete
+       :desc "Ask (quick)"       "a" #'crete-ask
+       :desc "Compose"           "c" #'crete-compose
+       :desc "Ask with agent"    "g" #'crete-ask-with-agent
+       :desc "Ask about region"  "r" #'crete-ask-region
+       :desc "Ask about buffer"  "b" #'crete-ask-buffer
+       :desc "List chats"        "l" #'crete-chats
+       :desc "Active chat"       "j" #'crete-open-active
+       :desc "Search Crete"      "/" #'crete-search
+       :desc "Standing brief"    "B" #'crete-memory-brief
+       :desc "Browse memory"     "M" #'crete-memory-browse
+       :desc "Search memory"     "f" #'crete-memory-search
+       :desc "Remember note"     "R" #'crete-remember
+       :desc "Sign in (OAuth)"   "L" #'crete-login))
+#+end_src
+
 * Languages
 ** C/C++
 #+begin_src emacs-lisp
@@ -613,6 +655,8 @@ the global ones are for projects that haven't added them yet.
 (use-package! typescript-ts-mode
   :mode (("\\.ts\\'"  . typescript-ts-mode)
          ("\\.tsx\\'" . tsx-ts-mode)))
+
+(add-hook! '(typescript-ts-mode-hook tsx-ts-mode-hook) #'eglot-ensure)
 #+end_src
 
 ** Typst
