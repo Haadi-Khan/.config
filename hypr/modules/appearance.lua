@@ -110,6 +110,7 @@ hl.config({
         force_default_wallpaper = -1,    -- Set to 0 or 1 to disable the anime mascot wallpapers
         disable_hyprland_logo   = false, -- If true disables the random hyprland logo / anime girl background. :(
         allow_session_lock_restore = true, -- Lets hyprlock be relaunched if it crashes
-        vrr = 2,                           -- Adaptive sync only for fullscreen; on the desktop it would disable PSR2 (costs more power)
+        focus_on_activate = true,          -- Jump to a window (and its workspace) when an app requests activation, e.g. browser opening a clicked link
+        vrr = 0,                         -- Adaptive sync off everywhere (PSR is also disabled via xe.enable_psr=0; it made the cursor choppy)
     },
 })

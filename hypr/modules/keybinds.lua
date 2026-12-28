@@ -10,12 +10,22 @@ local shiftMod = "SUPER + SHIFT"
 -- See https://wiki.hypr.land/Configuring/Basics/Binds/ for more
 hl.bind(mainMod .. " + return",     hl.dsp.exec_cmd(programs.terminal))
 hl.bind(mainMod .. " + M",          hl.dsp.exec_cmd(programs.browser))
-hl.bind(mainMod .. " + Q",          hl.dsp.window.close())
+-- Close the window; if it was the app's last one, quit the app too instead of
+-- leaving it in the background. Exceptions live in the script.
+hl.bind(mainMod .. " + Q", function()
+    local w = hl.get_active_window()
+    if not w then return end
+    local pid, class = w.pid, (w.class or ""):gsub("[^%w%._-]", "")
+    hl.dispatch(hl.dsp.window.close())
+    hl.dispatch(hl.dsp.exec_cmd(string.format(
+        "$HOME/.config/hypr/scripts/quit-if-last-window.sh %d '%s'", pid, class)))
+end)
 hl.bind(shiftMod .. " + 0",         hl.dsp.exit())
 hl.bind(mainMod .. " + comma",      hl.dsp.exec_cmd(programs.fileManager), { repeating = true })
 hl.bind(mainMod .. " + space",      hl.dsp.window.float({ action = "toggle" }))
 hl.bind(mainMod .. " + apostrophe", hl.dsp.exec_cmd(programs.menu))
 hl.bind("ALT + SHIFT + S",          hl.dsp.exec_cmd(programs.sshot))
+hl.bind("CTRL + ALT + SHIFT + S",   hl.dsp.exec_cmd(programs.sshotEdit))
 hl.bind("Print",                    hl.dsp.exec_cmd(programs.sshotFull))
 hl.bind(mainMod .. " + P",          hl.dsp.window.fullscreen({ action = "toggle" }))
 hl.bind(mainMod .. " + period",     hl.dsp.exec_cmd('emacsclient -c -a ""'), { repeating = true })

@@ -555,10 +555,10 @@ LFM3-1.7B served by llama-server (systemd user unit =llama-server.service=). Not
 #+end_src
 
 ** Crete
-Cloud client for Crete over its remote MCP server (=https://mcp.crete.oros.sh=), kept in its own repo at =~/Projects/crete.el=.
+Cloud client for Crete over its remote MCP server (=https://mcp.crete.oros.sh=), kept in its own repo at =~/Programs/oros/crete.el=.
 Sign in once with =M-x crete-login= (=SPC C L=); open the hub with =SPC o c= or =SPC C m=.
 #+begin_src emacs-lisp
-(add-to-list 'load-path (expand-file-name "~/Projects/crete.el"))
+(add-to-list 'load-path (expand-file-name "~/Programs/oros/crete.el"))
 
 (use-package! crete
   :commands (crete crete-menu crete-login crete-logout crete-auth-status

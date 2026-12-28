@@ -2,13 +2,17 @@
 Description=llama.cpp server (Qwen3-4B-Instruct-2507, dictation cleanup for voxtype on 127.0.0.1:8081)
 
 [Service]
+# ngram-map-k: speculative decoding that drafts from the prompt itself (cleanup output
+# mostly copies the transcript). Same output at temp 0, ~1.6-1.9x faster generation on
+# the Arc B390 (349 words: 17.1s -> 10.6s; 192 words: 8.4s -> 4.5s). n3/m16 won a sweep.
 ExecStart=/usr/bin/llama-server \
     --model %h/.local/share/models/Qwen3-4B-Instruct-2507-Q4_K_M.gguf \
     --alias cleanup \
     --host 127.0.0.1 --port 8081 \
     --n-gpu-layers 99 \
     --ctx-size 4096 \
-    --jinja
+    --jinja \
+    --spec-type ngram-map-k --spec-ngram-map-k-size-n 3 --spec-ngram-map-k-size-m 16
 Restart=on-failure
 
 [Install]

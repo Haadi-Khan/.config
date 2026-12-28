@@ -18,7 +18,12 @@ import time
 import urllib.request
 
 ENDPOINT = "http://127.0.0.1:8081/v1/chat/completions"  # llama-cleanup.service (Qwen3-4B-Instruct)
-TIMEOUT_S = 5            # keep the whole script well under voxtype's 8s post_process timeout
+# LLM timeout scales with length: generation runs ~40 tok/s (~1 token/word) with
+# speculative decoding, so 349 words takes ~10s. Short dictations still fail fast if
+# the server hangs. Max recording (300s, ~800 words) gives ~43s, under voxtype's
+# 60s post_process timeout in config.toml.
+TIMEOUT_BASE_S = 3
+TIMEOUT_PER_WORD_S = 0.05
 MIN_WORDS_FOR_LLM = 4      # without screen terms, very short utterances skip the LLM
 CONTEXT_WAIT_S = 1.0       # how long to wait for a still-running screen capture
 
@@ -183,7 +188,8 @@ def clean(raw, terms):
         return raw, None
     try:
         out = request(build_messages(raw, terms),
-                      max_tokens=max(64, int(len(raw.split()) * 2.5)), timeout=TIMEOUT_S)
+                      max_tokens=max(64, int(len(raw.split()) * 2.5)),
+                      timeout=TIMEOUT_BASE_S + TIMEOUT_PER_WORD_S * len(raw.split()))
         out = re.sub(r"</?(transcript|screen_terms)>", "", out).strip().strip('"').strip()
         out = guard_file_terms(raw, normalize_terms(out, terms), terms)
     except Exception:

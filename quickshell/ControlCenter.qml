@@ -57,6 +57,7 @@ PanelWindow {
         pskFor = "";
         wifiError = "";
         Brightness.refresh();
+        KbdBacklight.refresh();
         openAnim.restart();
     }
 
@@ -125,10 +126,10 @@ PanelWindow {
     ].filter(p => p.id !== PowerProfile.Performance || PowerProfiles.hasPerformanceProfile)
     readonly property var currentProfile: profiles.find(p => p.id === PowerProfiles.profile) ?? profiles[1]
 
-    // ── Caffeine: hold an idle inhibitor, which hypridle respects ──
+    // ── Caffeine: block idle (hypridle respects it) and logind's lid-close suspend ──
     Process {
         id: caffeine
-        command: ["systemd-inhibit", "--what=idle", "--who=Quickshell", "--why=Caffeine", "sleep", "infinity"]
+        command: ["systemd-inhibit", "--what=idle:handle-lid-switch", "--who=Quickshell", "--why=Caffeine", "sleep", "infinity"]
     }
 
     // ── Battery ──
@@ -283,6 +284,15 @@ PanelWindow {
                 icon: Brightness.value < 0.34 ? "󰃞" : Brightness.value < 0.67 ? "󰃟" : "󰃠"
                 value: Brightness.value
                 onMoved: v => Brightness.set(v)
+            }
+
+            SliderRow {
+                Layout.fillWidth: true
+                icon: KbdBacklight.value > 0 ? "󰌌" : "󰌐"
+                value: KbdBacklight.value
+                dimmed: KbdBacklight.value === 0
+                onMoved: v => KbdBacklight.set(v)
+                onIconClicked: KbdBacklight.toggle()
             }
 
             // ── Quick toggles ──

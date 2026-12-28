@@ -31,6 +31,12 @@ language = "en"
 model = "large-v3-turbo"
 language = "en"
 on_demand_loading = false
+# Eager processing lives under [whisper] but is engine-agnostic: it also drives
+# Parakeet. Audio is cut at a quiet point every ~10s and transcribed while you
+# keep talking, so on release only the last chunk is left (~0.5s total instead
+# of ~25s for 2 min; Parakeet's encoder scales worse than linearly with length).
+eager_processing = true
+eager_chunk_secs = 10.0
 
 [output]
 # Only used when cleanup.py can't paste: it normally pastes the text itself
@@ -58,4 +64,6 @@ fallback_on_empty = false
 # Local LLM cleanup (llama-cleanup.service on :8081). Falls back to the raw
 # transcript on its own if the LLM is down, slow, or returns something odd.
 command = "python3 -I /home/haadi/.config/voxtype/cleanup.py"
-timeout_ms = 8000
+# cleanup.py's own LLM timeout scales with length (3s + 0.05s/word, ~43s at the
+# 300s max recording), so this only catches a stuck script.
+timeout_ms = 60000

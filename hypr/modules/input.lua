@@ -9,8 +9,9 @@ hl.config({
         kb_model   = "",
         kb_options = "",
         kb_rules   = "",
+        kb_file    = os.getenv("HOME") .. "/.config/xkb/us-dashes.xkb", -- us + F23/F24 = en/em dash (used by keyd Alt+-)
 
-        follow_mouse = 0,
+        follow_mouse = 2, -- pointer focus follows mouse (scroll/hover), keyboard focus only changes on click
 
         sensitivity = 0, -- -1.0 - 1.0, 0 means no modification.
 
